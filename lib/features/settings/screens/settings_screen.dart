@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -9,241 +10,181 @@ import '../../../data/sync/sync_service.dart';
 import '../../../services/admin_service.dart';
 import '../../../services/biometric_service.dart';
 import '../../../services/csv_service.dart';
+import '../../../services/image_utils.dart';
+import '../../../shared/widgets/modern_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/shop_profile_provider.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _editShopProfile(
+  Future<void> _editShopDialog(
     BuildContext context,
     WidgetRef ref,
-    AppSettings settings,
+    ShopProfile shop,
   ) async {
-    final nameCtrl = TextEditingController(text: settings.shopName);
-    final addrCtrl = TextEditingController(text: settings.shopAddress);
-    final phoneCtrl = TextEditingController(text: settings.shopPhone);
-    final gstCtrl = TextEditingController(text: settings.shopGstin);
+    final nameCtrl = TextEditingController(text: shop.name);
+    final phoneCtrl = TextEditingController(text: shop.phone);
+    final addrCtrl = TextEditingController(text: shop.address);
+    final gstCtrl = TextEditingController(text: shop.gstin);
+    String? imageBase64 = shop.imageBase64;
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Shop Profile'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Shop Name'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: phoneCtrl,
-                decoration: const InputDecoration(labelText: 'Phone'),
-                keyboardType: TextInputType.phone,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: addrCtrl,
-                decoration: const InputDecoration(labelText: 'Address'),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: gstCtrl,
-                decoration: const InputDecoration(labelText: 'GSTIN (optional)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (saved == true) {
-      await ref.read(settingsProvider.notifier).updateShopProfile(
-            name: nameCtrl.text,
-            address: addrCtrl.text,
-            phone: phoneCtrl.text,
-            gstin: gstCtrl.text,
-          );
-    }
-  }
-
-  Future<void> _pickReminderTime(
-    BuildContext context,
-    WidgetRef ref,
-    AppSettings settings,
-  ) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(
-        hour: settings.reminderHour,
-        minute: settings.reminderMinute,
-      ),
-    );
-    if (picked != null) {
-      await ref
-          .read(settingsProvider.notifier)
-          .updateReminderTime(picked.hour, picked.minute);
-    }
-  }
-
-  Future<void> _editLowStock(
-    BuildContext context,
-    WidgetRef ref,
-    AppSettings settings,
-  ) async {
-    final ctrl = TextEditingController(text: '${settings.lowStockThreshold}');
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Low Stock Threshold'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Units'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true) {
-      final n = int.tryParse(ctrl.text.trim()) ?? 5;
-      await ref.read(settingsProvider.notifier).updateLowStockThreshold(n);
-    }
-  }
-
-  Future<void> _toggleBiometric(
-    BuildContext context,
-    WidgetRef ref,
-    bool value,
-  ) async {
-    if (value) {
-      final available = await BiometricService.isAvailable();
-      if (!available) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Biometrics not available on this device'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Shop Profile', style: TextStyle(fontWeight: FontWeight.w800)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    shop.imageBase64 != null
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(
+                              UriData.parse('data:image/jpeg;base64,$imageBase64').contentAsBytes(),
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : NameAvatar(name: nameCtrl.text, size: 56),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picker = ImagePicker();
+                          final shot = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+                          if (shot == null) return;
+                          final bytes = await shot.readAsBytes();
+                          final comp = ImageUtils.compressTight(bytes);
+                          if (comp.base64.isNotEmpty) setSt(() => imageBase64 = comp.base64);
+                        },
+                        icon: const Icon(Icons.photo, size: 18),
+                        label: const Text('Shop Logo'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Shop Name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: phoneCtrl,
+                  decoration: const InputDecoration(labelText: 'Phone'),
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: addrCtrl,
+                  decoration: const InputDecoration(labelText: 'Address'),
+                ),
+              ],
             ),
-          );
-        }
-        return;
-      }
-      final ok = await BiometricService.authenticate();
-      if (!ok) return;
-    }
-    await ref.read(settingsProvider.notifier).updateBiometricEnabled(value);
-  }
-
-  Future<void> _exportData(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.people),
-              title: const Text('Customer Ledger CSV'),
-              subtitle: const Text('Balances for all customers'),
-              onTap: () => Navigator.pop(context, 'customers'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            ListTile(
-              leading: const Icon(Icons.inventory_2),
-              title: const Text('Products CSV'),
-              subtitle: const Text('Current stock & prices'),
-              onTap: () => Navigator.pop(context, 'products'),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
             ),
           ],
         ),
       ),
     );
-    if (choice == null || !context.mounted) return;
 
-    final csv = choice == 'customers'
-        ? await CsvService.buildCustomerLedgerCsv()
-        : await CsvService.buildProductsCsv();
-
-    try {
-      await Share.share(csv, subject: 'MedTrack Data Export');
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not share CSV')),
-        );
-      }
+    if (saved == true) {
+      await ref.read(shopProfilesProvider.notifier).updateShop(
+            ShopProfile(
+              id: shop.id,
+              name: nameCtrl.text.trim().isEmpty ? 'My Shop' : nameCtrl.text.trim(),
+              imageBase64: imageBase64,
+              address: addrCtrl.text.trim(),
+              phone: phoneCtrl.text.trim(),
+              gstin: gstCtrl.text.trim(),
+            ),
+          );
     }
   }
 
-  Future<void> _forceSync(BuildContext context, WidgetRef ref) async {
-    if (!SyncService.canSync) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Not signed in to Supabase — running offline'),
+  Future<void> _switchOrAddShop(BuildContext context, WidgetRef ref) async {
+    final state = ref.read(shopProfilesProvider);
+    final picked = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Switch Shop', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            ...state.shops.map(
+              (s) => ListTile(
+                leading: NameAvatar(name: s.name, size: 36),
+                title: Text(s.name),
+                trailing: s.id == state.activeShop.id
+                    ? const Icon(Icons.check_circle, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(ctx, s),
+              ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.add_business, color: AppColors.primary),
+              title: const Text('Add New Shop', style: TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () => Navigator.pop(ctx, 'add'),
+            ),
+          ],
         ),
-      );
-      return;
-    }
-    final result = await SyncService.fullSync(forceFull: true);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Sync done • pushed ${result.pushed}, pulled ${result.pulled}',
+      ),
+    );
+
+    if (picked is ShopProfile) {
+      await ref.read(shopProfilesProvider.notifier).switchShop(picked.id);
+    } else if (picked == 'add') {
+      final nameCtrl = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Add Shop'),
+          content: TextField(
+            controller: nameCtrl,
+            decoration: const InputDecoration(labelText: 'Shop Name'),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add'),
+            ),
+          ],
         ),
       );
-    }
-  }
-
-  Future<void> _syncGlobalCatalog(BuildContext context) async {
-    if (!SyncService.canSync) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Connect to internet to pull global catalog'),
-        ),
-      );
-      return;
-    }
-    final count = await AdminService.syncGlobalCatalog();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Global catalog synced: $count companies/medicines'),
-        ),
-      );
+      if (ok == true && nameCtrl.text.trim().isNotEmpty) {
+        await ref.read(shopProfilesProvider.notifier).addShop(name: nameCtrl.text.trim());
+      }
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    final scheme = Theme.of(context).colorScheme;
+    final shopState = ref.watch(shopProfilesProvider);
     final auth = ref.watch(authProvider);
-    final isSuperAdmin = AdminService.isSuperAdmin;
-    final currentEmail = auth.email ?? 'Offline user';
-
+    final scheme = Theme.of(context).colorScheme;
+    final activeShop = shopState.activeShop;
     final hour = settings.reminderHour.toString().padLeft(2, '0');
     final minute = settings.reminderMinute.toString().padLeft(2, '0');
 
@@ -252,232 +193,172 @@ class SettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          // Account / Admin header card
+          // Clean Profile Card
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: isSuperAdmin
-                  ? AppColors.primaryGradient
-                  : null,
-              color: isSuperAdmin
-                  ? null
-                  : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              color: scheme.surface,
               borderRadius: BorderRadius.circular(18),
-              border: isSuperAdmin
-                  ? null
-                  : Border.all(color: scheme.outlineVariant),
+              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: isSuperAdmin
-                      ? Colors.white.withValues(alpha: 0.22)
-                      : scheme.primaryContainer,
-                  child: Icon(
-                    isSuperAdmin ? Icons.verified_user : Icons.store,
-                    color: isSuperAdmin ? Colors.white : scheme.primary,
-                  ),
-                ),
+                activeShop.imageBase64 != null && activeShop.imageBase64!.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.memory(
+                          UriData.parse('data:image/jpeg;base64,${activeShop.imageBase64}').contentAsBytes(),
+                          width: 50,
+                          height: 50,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    : NameAvatar(name: activeShop.name, size: 50),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        settings.shopName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: isSuperAdmin ? Colors.white : scheme.onSurface,
-                        ),
+                        activeShop.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                       ),
-                      const SizedBox(height: 2),
                       Text(
-                        currentEmail,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isSuperAdmin
-                              ? Colors.white70
-                              : scheme.onSurfaceVariant,
-                        ),
+                        auth.email ?? 'Offline user',
+                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                       ),
-                      if (isSuperAdmin)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 4),
-                          child: Text(
-                            'Super Admin • msah5309@gmail.com',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
+                TextButton(
+                  onPressed: () => _switchOrAddShop(context, ref),
+                  child: const Text('Switch Shop'),
+                ),
               ],
             ),
           ),
+          const SizedBox(height: 18),
+
+          const _Label('Shop'),
+          _Card(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.storefront_outlined),
+                title: const Text('Edit Shop Profile'),
+                subtitle: Text(activeShop.name),
+                trailing: const Icon(Icons.chevron_right, size: 20),
+                onTap: () => _editShopDialog(context, ref, activeShop),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.notifications_none),
+                title: const Text('Reminder Time'),
+                subtitle: Text('$hour:$minute'),
+                trailing: const Icon(Icons.chevron_right, size: 20),
+                onTap: () async {
+                  final picked = await showTimePicker(
+                    context: context,
+                    initialTime: TimeOfDay(
+                      hour: settings.reminderHour,
+                      minute: settings.reminderMinute,
+                    ),
+                  );
+                  if (picked != null) {
+                    await ref.read(settingsProvider.notifier).updateReminderTime(picked.hour, picked.minute);
+                  }
+                },
+              ),
+            ],
+          ),
+
           const SizedBox(height: 16),
-
-          const _SectionLabel('Shop & Billing'),
-          ListTile(
-            leading: const Icon(Icons.storefront_outlined),
-            title: const Text('Shop Profile'),
-            subtitle: Text(
-              '${settings.shopName}${settings.shopPhone.isNotEmpty ? ' • ${settings.shopPhone}' : ''}',
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => _editShopProfile(context, ref, settings),
-          ),
-          ListTile(
-            leading: const Icon(Icons.notifications_active_outlined),
-            title: const Text('Default Reminder Time'),
-            subtitle: Text('$hour:$minute (auto follow-ups 7, 14, 21, 28 days)'),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => _pickReminderTime(context, ref, settings),
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_outlined),
-            title: const Text('Low Stock Threshold'),
-            subtitle: Text('Default: ${settings.lowStockThreshold} units'),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => _editLowStock(context, ref, settings),
-          ),
-
-          const SizedBox(height: 12),
-          const _SectionLabel('App & Security'),
-          ListTile(
-            leading: const Icon(Icons.dark_mode_outlined),
-            title: const Text('Theme'),
-            subtitle: Text(settings.themeMode.name.toUpperCase()),
-            trailing: DropdownButton<ThemeMode>(
-              value: settings.themeMode,
-              underline: const SizedBox.shrink(),
-              items: const [
-                DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  ref.read(settingsProvider.notifier).updateThemeMode(v);
-                }
-              },
-            ),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.fingerprint),
-            title: const Text('Biometric Unlock'),
-            subtitle: const Text('Use fingerprint / face to reopen'),
-            value: settings.biometricEnabled,
-            onChanged: (v) => _toggleBiometric(context, ref, v),
-          ),
-
-          const SizedBox(height: 12),
-          const _SectionLabel('Cloud & Catalog'),
-          ListTile(
-            leading: const Icon(Icons.public),
-            title: const Text('Sync Global Catalog'),
-            subtitle: const Text('Pull admin-uploaded companies & medicines'),
-            trailing: const Icon(Icons.cloud_download_outlined, size: 20),
-            onTap: () => _syncGlobalCatalog(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.cloud_sync_outlined),
-            title: const Text('Force Sync Local Data'),
-            subtitle: Text(
-              auth.offlineMode
-                  ? 'Offline mode (sign in for cloud sync)'
-                  : 'Push queued changes & pull cloud updates',
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => _forceSync(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.file_download_outlined),
-            title: const Text('Export Data (CSV)'),
-            subtitle: const Text('Share customer balances or products list'),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () => _exportData(context),
+          const _Label('Preferences'),
+          _Card(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.dark_mode_outlined),
+                title: const Text('Theme'),
+                trailing: DropdownButton<ThemeMode>(
+                  value: settings.themeMode,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
+                    DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
+                    DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) ref.read(settingsProvider.notifier).updateThemeMode(v);
+                  },
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.cloud_sync_outlined),
+                title: const Text('Sync & Backup'),
+                subtitle: const Text('Push local changes & sync catalog'),
+                trailing: const Icon(Icons.chevron_right, size: 20),
+                onTap: () async {
+                  if (!SyncService.canSync) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Offline mode — local data safe')),
+                    );
+                    return;
+                  }
+                  final res = await SyncService.fullSync(forceFull: true);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Synced • pushed ${res.pushed}, pulled ${res.pulled}')),
+                    );
+                  }
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.file_download_outlined),
+                title: const Text('Export CSV'),
+                subtitle: const Text('Share customer or product list'),
+                trailing: const Icon(Icons.chevron_right, size: 20),
+                onTap: () async {
+                  final csv = await CsvService.buildProductsCsv();
+                  try {
+                    await Share.share(csv, subject: 'MedTrack Export');
+                  } catch (_) {}
+                },
+              ),
+            ],
           ),
 
-          const SizedBox(height: 12),
-          const _SectionLabel('Administration'),
-          Container(
-            decoration: BoxDecoration(
-              color: isSuperAdmin
-                  ? AppColors.primary.withValues(alpha: 0.08)
-                  : scheme.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isSuperAdmin
-                    ? AppColors.primary.withValues(alpha: 0.4)
-                    : scheme.outlineVariant,
+          const SizedBox(height: 16),
+          const _Label('Admin'),
+          _Card(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings_outlined, color: AppColors.primary),
+                title: const Text(
+                  'Admin Panel',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Global catalog & team permissions'),
+                trailing: const Icon(Icons.chevron_right, size: 20),
+                onTap: () => context.push('/admin-panel'),
               ),
-            ),
-            child: ListTile(
-              leading: Icon(
-                Icons.admin_panel_settings,
-                color: isSuperAdmin ? AppColors.primary : scheme.onSurfaceVariant,
-              ),
-              title: const Text(
-                'Admin Panel (Global Catalog)',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              subtitle: const Text(
-                'Upload global companies & medicines • Officer permissions',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/admin-panel'),
-            ),
+            ],
           ),
 
           const SizedBox(height: 20),
-          const Divider(height: 24),
           ListTile(
-            leading: Icon(Icons.logout, color: scheme.error),
-            title: Text(
+            leading: const Icon(Icons.logout, color: AppColors.danger),
+            title: const Text(
               'Logout',
-              style: TextStyle(
-                color: scheme.error,
-                fontWeight: FontWeight.w800,
-              ),
+              style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700),
             ),
-            onTap: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('Logout?'),
-                  content: const Text(
-                    'Your local shop data stays safe on this phone. You will need internet to sign back into cloud sync.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Logout'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await ref.read(authProvider.notifier).signOut();
-              }
-            },
+            onTap: () => ref.read(authProvider.notifier).signOut(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Center(
             child: Text(
-              '${AppConstants.appName} • Offline-first v1.2',
-              style: TextStyle(
-                fontSize: 12,
-                color: scheme.onSurfaceVariant,
-              ),
+              '${AppConstants.appName} • v1.3',
+              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -486,23 +367,38 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+class _Label extends StatelessWidget {
+  const _Label(this.text);
   final String text;
-
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 6, top: 4),
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
-        text.toUpperCase(),
+        text,
         style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.6,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      child: Column(children: children),
     );
   }
 }

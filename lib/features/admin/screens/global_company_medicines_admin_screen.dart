@@ -27,16 +27,18 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
   bool _loading = true;
 
   static const _measures = [
+    'gm',
+    'kg',
+    'ml',
+    'L',
+    'pack',
     'box',
     'bottle',
     'capsule',
     'tablet',
     'strip',
-    'pack',
-    'individual',
     'tube',
-    'ml',
-    'gram',
+    'piece',
   ];
 
   @override
@@ -58,10 +60,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
 
   Future<String?> _pickCompressedImage() async {
     final picker = ImagePicker();
-    final shot = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
+    final shot = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
     if (shot == null) return null;
     final bytes = await shot.readAsBytes();
     final comp = ImageUtils.compressTight(bytes);
@@ -76,8 +75,10 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
           ? Money.formatPlain(existing.pricePaise)
           : '',
     );
+    final qtyCtrl = TextEditingController(text: existing?.measureQty ?? '');
     final remarkCtrl = TextEditingController(text: existing?.remark ?? '');
-    String measure = existing?.measure ?? 'box';
+    String measure = existing?.measure ?? 'gm';
+    if (!_measures.contains(measure)) measure = 'gm';
     String? imageBase64 = existing?.imageBase64;
 
     final saved = await showDialog<bool>(
@@ -91,25 +92,23 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
                 borderRadius: BorderRadius.circular(14),
                 child: Image.memory(
                   base64Decode(imageBase64!),
-                  width: 72,
-                  height: 72,
+                  width: 68,
+                  height: 68,
                   fit: BoxFit.cover,
                 ),
               );
             } catch (_) {
-              imgPreview = NameAvatar(name: nameCtrl.text, size: 72);
+              imgPreview = NameAvatar(name: nameCtrl.text, size: 68);
             }
           } else {
-            imgPreview = NameAvatar(name: nameCtrl.text, size: 72);
+            imgPreview = NameAvatar(name: nameCtrl.text, size: 68);
           }
 
           return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Text(
-              existing == null ? 'Add Global Medicine' : 'Edit Global Medicine',
-              style: const TextStyle(fontWeight: FontWeight.w900),
+              existing == null ? 'Add Medicine' : 'Edit Medicine',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             content: SingleChildScrollView(
               child: Form(
@@ -125,12 +124,10 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
                           child: OutlinedButton.icon(
                             onPressed: () async {
                               final b64 = await _pickCompressedImage();
-                              if (b64 != null) {
-                                setSt(() => imageBase64 = b64);
-                              }
+                              if (b64 != null) setSt(() => imageBase64 = b64);
                             },
                             icon: const Icon(Icons.photo_library, size: 18),
-                            label: const Text('Upload Photo'),
+                            label: const Text('Photo'),
                           ),
                         ),
                       ],
@@ -138,39 +135,52 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Medicine Name *',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Medicine Name'),
                       validator: Validators.name,
                     ),
                     const SizedBox(height: 10),
                     TextFormField(
                       controller: priceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
-                        labelText: 'MRP / Price (₹) *',
+                        labelText: 'Price (₹)',
                         prefixText: '₹ ',
                       ),
                       validator: Validators.price,
                     ),
                     const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: measure,
-                      decoration: const InputDecoration(labelText: 'Measure'),
-                      items: _measures
-                          .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                          .toList(),
-                      onChanged: (v) => setSt(() => measure = v ?? 'box'),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: DropdownButtonFormField<String>(
+                            value: measure,
+                            decoration: const InputDecoration(labelText: 'Measure'),
+                            items: _measures
+                                .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                                .toList(),
+                            onChanged: (v) => setSt(() => measure = v ?? 'gm'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: TextFormField(
+                            controller: qtyCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Qty (opt)',
+                              hintText: '100',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     TextFormField(
                       controller: remarkCtrl,
                       maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Usage Remark (optional)',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Remark (optional)'),
                     ),
                   ],
                 ),
@@ -186,7 +196,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
                   if (!formKey.currentState!.validate()) return;
                   Navigator.pop(ctx, true);
                 },
-                child: Text(existing == null ? 'Upload' : 'Update'),
+                child: Text(existing == null ? 'Save' : 'Update'),
               ),
             ],
           );
@@ -197,6 +207,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
     if (saved == true && mounted) {
       final pricePaise = Money.fromRupeesString(priceCtrl.text);
       final remark = remarkCtrl.text.trim();
+      final mQty = qtyCtrl.text.trim();
 
       if (existing == null) {
         await AdminService.uploadGlobalMedicine(
@@ -205,6 +216,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
           name: nameCtrl.text.trim(),
           unit: measure,
           measure: measure,
+          measureQty: mQty.isEmpty ? null : mQty,
           pricePaise: pricePaise,
           dateSystem: 'AD',
           remark: remark.isEmpty ? null : remark,
@@ -218,18 +230,13 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
           companyName: widget.company.name,
           name: nameCtrl.text.trim(),
           measure: measure,
+          measureQty: mQty.isEmpty ? null : mQty,
           pricePaise: pricePaise,
           imageBase64: imageBase64,
           remark: remark.isEmpty ? null : remark,
         );
       }
-
       await _load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Global medicine saved')),
-        );
-      }
     }
   }
 
@@ -238,7 +245,6 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: Text('Delete ${p.name}?'),
-        content: const Text('Removes this global medicine for all users.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -265,15 +271,15 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
           borderRadius: BorderRadius.circular(12),
           child: Image.memory(
             base64Decode(p.imageBase64!),
-            width: 54,
-            height: 54,
+            width: 50,
+            height: 50,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => NameAvatar(name: p.name, size: 54),
+            errorBuilder: (_, _, _) => NameAvatar(name: p.name, size: 50),
           ),
         );
       } catch (_) {}
     }
-    return NameAvatar(name: p.name, size: 54);
+    return NameAvatar(name: p.name, size: 50);
   }
 
   @override
@@ -281,7 +287,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.company.name} • Global Meds')),
+      appBar: AppBar(title: Text('${widget.company.name} Medicines')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openMedicineDialog(),
         icon: const Icon(Icons.add),
@@ -290,36 +296,7 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.medication_outlined,
-                          size: 64,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No global medicines under ${widget.company.name}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: () => _openMedicineDialog(),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add First Medicine'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+              ? const Center(child: Text('No medicines yet. Tap Add Medicine.'))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
                   itemCount: _items.length,
@@ -331,39 +308,24 @@ class _State extends ConsumerState<GlobalCompanyMedicinesAdminScreen> {
                         color: scheme.surface,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: scheme.outlineVariant.withValues(alpha: 0.5),
+                          color: scheme.outlineVariant.withValues(alpha: 0.45),
                         ),
                       ),
                       child: ListTile(
-                        contentPadding: const EdgeInsets.all(10),
                         leading: _thumb(p),
-                        title: Text(
-                          p.name,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        subtitle: Text(
-                          '${Money.format(p.pricePaise)} • ${p.measure}',
-                        ),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${Money.format(p.pricePaise)} • ${p.measureLabel}'),
                         trailing: PopupMenuButton<String>(
                           icon: const Icon(Icons.more_vert),
                           onSelected: (a) {
-                            if (a == 'edit') {
-                              _openMedicineDialog(existing: p);
-                            } else if (a == 'delete') {
-                              _deleteMedicine(p);
-                            }
+                            if (a == 'edit') _openMedicineDialog(existing: p);
+                            if (a == 'delete') _deleteMedicine(p);
                           },
                           itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'edit',
-                              child: Text('Edit Medicine'),
-                            ),
+                            PopupMenuItem(value: 'edit', child: Text('Edit')),
                             PopupMenuItem(
                               value: 'delete',
-                              child: Text(
-                                'Delete',
-                                style: TextStyle(color: Colors.red),
-                              ),
+                              child: Text('Delete', style: TextStyle(color: Colors.red)),
                             ),
                           ],
                         ),

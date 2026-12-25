@@ -27,7 +27,7 @@ class _State extends State<ForgotPasswordScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(err == null ? 'Reset link sent to your email' : err),
+          content: Text(err ?? 'Reset link sent to your email'),
         ),
       );
     } finally {

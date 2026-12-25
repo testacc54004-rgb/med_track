@@ -1,344 +1,334 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
-import '../../../data/local/daos/customer_dao.dart';
-import '../../../data/local/daos/ledger_dao.dart';
-import '../../../data/models/customer.dart';
 import '../../../shared/widgets/modern_widgets.dart';
-import '../../../shared/widgets/shimmer_loading.dart';
 import '../../customers/providers/customer_provider.dart';
-import '../../payments/widgets/record_payment_sheet.dart';
 import '../../products/providers/product_provider.dart';
+import '../../settings/providers/shop_profile_provider.dart';
 import '../providers/dashboard_provider.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
-  Color _dueColor(int days) {
-    if (days < 7) return AppColors.dueRecent;
-    if (days <= 30) return AppColors.dueMedium;
-    return AppColors.dueOverdue;
-  }
-
-  void _refreshAll(WidgetRef ref) {
-    ref.invalidate(dashboardTotalPendingProvider);
-    ref.invalidate(dashboardDuesProvider);
-    ref.invalidate(dashboardStatsProvider);
-    ref.invalidate(dashboardRecentSalesProvider);
-    ref.invalidate(customerRowsProvider);
-    ref.invalidate(customerListProvider);
-    ref.invalidate(productListProvider);
-  }
-
-  Future<void> _recordPayment(BuildContext context, WidgetRef ref) async {
-    final customers = await CustomerDao.getAll();
-    if (!context.mounted) return;
-    if (customers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a customer first')),
-      );
-      return;
-    }
-
-    final picked = await showModalBottomSheet<Customer>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => ListView(
-        padding: const EdgeInsets.all(8),
-        children: customers
-            .map(
-              (c) => ListTile(
-                leading: NameAvatar(name: c.name, size: 38),
-                title: Text(c.name),
-                subtitle: Text(c.phone),
-                onTap: () => Navigator.pop(ctx, c),
-              ),
-            )
-            .toList(),
-      ),
-    );
-    if (picked == null || !context.mounted) return;
-
-    final summary = await LedgerDao.getCustomerSummary(picked.id);
-    if (!context.mounted) return;
-
-    final res = await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => RecordPaymentSheet(
-        customer: picked,
-        currentBalancePaise: summary.balancePaise,
-      ),
-    );
-    if (res != null) _refreshAll(ref);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final totalAsync = ref.watch(dashboardTotalPendingProvider);
-    final duesAsync = ref.watch(dashboardDuesProvider);
     final statsAsync = ref.watch(dashboardStatsProvider);
-    final recentAsync = ref.watch(dashboardRecentSalesProvider);
+    final shopState = ref.watch(shopProfilesProvider);
+    final shop = shopState.activeShop;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('MedTrack')),
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.local_pharmacy, size: 18, color: scheme.primary.withValues(alpha: 0.75)),
+            ),
+            const SizedBox(width: 10),
+            const Text('MedTrack'),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => context.push('/settings'),
+              child: Row(
+                children: [
+                  NameAvatar(name: shop.name, size: 32),
+                  const SizedBox(width: 6),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
-        onRefresh: () async => _refreshAll(ref),
+        onRefresh: () async {
+          ref.invalidate(dashboardTotalPendingProvider);
+          ref.invalidate(dashboardStatsProvider);
+        },
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
           children: [
+            // Clean Pending Card
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: AppColors.primaryGradient,
-                borderRadius: BorderRadius.circular(24),
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Total Pending Udhaar',
-                    style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   totalAsync.when(
                     data: (paise) => Text(
                       Money.format(paise),
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
+                        fontSize: 30,
                         fontWeight: FontWeight.w900,
+                        color: AppColors.primary,
                       ),
                     ),
                     loading: () => const SizedBox(
-                      height: 32,
-                      width: 32,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      height: 30,
+                      width: 30,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                    error: (e, _) => Text('Error: $e', style: const TextStyle(color: Colors.white)),
+                    error: (e, _) => Text('$e'),
                   ),
                 ],
               ),
-            ).animate().fadeIn(duration: 300.ms),
-            const SizedBox(height: 16),
+            ),
+            const SizedBox(height: 14),
+
+            // Main Actions - Soft User-Friendly Cards
             Row(
               children: [
                 Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                  child: _MainAction(
+                    icon: Icons.photo_camera_outlined,
+                    title: 'Sell by Photo',
+                    subtitle: 'Auto bill & minus stock',
+                    color: const Color(0xFFE8F1EC),
+                    iconColor: AppColors.primary,
                     onTap: () async {
                       await context.push('/photo-sale');
-                      _refreshAll(ref);
+                      ref.invalidate(dashboardTotalPendingProvider);
+                      ref.invalidate(dashboardStatsProvider);
                     },
-                    child: Ink(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.roseGradient,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Column(
-                        children: [
-                          Icon(Icons.photo_camera, color: Colors.white, size: 32),
-                          SizedBox(height: 8),
-                          Text(
-                            '📸 Sell by Photo',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Click pic → Auto Bill → Stock -',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                  child: _MainAction(
+                    icon: Icons.add_a_photo_outlined,
+                    title: 'Add Stock',
+                    subtitle: 'Add medicine & photo',
+                    color: const Color(0xFFEAF2FA),
+                    iconColor: AppColors.info,
                     onTap: () async {
-                      await context.push('/product-form');
-                      _refreshAll(ref);
+                      await context.push('/products');
+                      ref.invalidate(dashboardStatsProvider);
                     },
-                    child: Ink(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        gradient: AppColors.blueGradient,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Column(
-                        children: [
-                          Icon(Icons.add_a_photo, color: Colors.white, size: 32),
-                          SizedBox(height: 8),
-                          Text(
-                            '📷 Add Stock',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Scan/Photo → Auto-fill details',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
+
             Row(
               children: [
                 Expanded(
-                  child: QuickActionCard(
-                    icon: Icons.add_shopping_cart,
+                  child: _SmallAction(
+                    icon: Icons.shopping_cart_outlined,
                     label: 'Manual Sale',
-                    onTap: () async {
-                      await context.push('/new-sale');
-                      _refreshAll(ref);
-                    },
+                    onTap: () => context.push('/new-sale'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: QuickActionCard(
-                    icon: Icons.person_add,
-                    label: 'Add Customer',
-                    onTap: () async {
-                      await context.push('/customer-form');
-                      _refreshAll(ref);
-                    },
+                  child: _SmallAction(
+                    icon: Icons.person_add_outlined,
+                    label: 'Customer',
+                    onTap: () => context.push('/customer-form'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: QuickActionCard(
-                    icon: Icons.payments,
+                  child: _SmallAction(
+                    icon: Icons.payments_outlined,
                     label: 'Payment',
-                    onTap: () => _recordPayment(context, ref),
+                    onTap: () => context.push('/customers'),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 18),
+
+            // Soft Stats Row
             statsAsync.when(
               data: (s) => Row(
                 children: [
                   Expanded(
-                    child: GradientStatCard(
+                    child: _SoftStat(
                       label: 'Customers',
                       value: '${s.customers}',
-                      icon: Icons.people_alt,
-                      gradient: AppColors.primaryGradient,
+                      icon: Icons.people_outline,
+                      color: AppColors.primary,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: GradientStatCard(
+                    child: _SoftStat(
                       label: 'Medicines',
                       value: '${s.products}',
-                      icon: Icons.medication,
-                      gradient: AppColors.blueGradient,
+                      icon: Icons.medication_outlined,
+                      color: AppColors.info,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: GradientStatCard(
-                      label: 'Low stock',
+                    child: _SoftStat(
+                      label: 'Low Stock',
                       value: '${s.lowStock}',
-                      icon: Icons.warning_amber,
-                      gradient: AppColors.warmGradient,
+                      icon: Icons.warning_amber_outlined,
+                      color: AppColors.warning,
                     ),
                   ),
                 ],
               ),
-              loading: () => const ShimmerCardList(count: 1),
-              error: (e, _) => Text('Error: $e'),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+
             const SectionTitle('Recent Sales'),
-            recentAsync.when(
-              data: (rows) {
-                if (rows.isEmpty) {
-                  return const Text('No sales yet.', style: TextStyle(color: Colors.grey));
-                }
-                return Column(
-                  children: rows
-                      .map(
-                        (r) => Card(
-                          elevation: 0,
-                          margin: const EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            leading: NameAvatar(name: r.customerName, size: 38),
-                            title: Text(r.customerName, style: const TextStyle(fontWeight: FontWeight.w800)),
-                            subtitle: Text('${r.invoiceNo ?? ''} • ${DateFormat('dd MMM').format(r.saleDate)}'),
-                            trailing: Text(
-                              Money.format(r.totalPaise),
-                              style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.primary),
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                );
-              },
-              loading: () => const ShimmerCardList(count: 2),
-              error: (e, _) => Text('Error: $e'),
-            ),
-            const SizedBox(height: 16),
-            const SectionTitle('Customers with Dues'),
-            duesAsync.when(
-              data: (rows) {
-                if (rows.isEmpty) {
-                  return const Text('All clear!', style: TextStyle(color: Colors.grey));
-                }
-                return Column(
-                  children: rows.map((row) {
-                    final color = _dueColor(row.summary.daysOverdue);
-                    return Card(
-                      elevation: 0,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: NameAvatar(name: row.customer.name, size: 42, color: color),
-                        title: Text(row.customer.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text('${row.summary.daysOverdue}d overdue • ${row.customer.phone}'),
-                        trailing: Text(
-                          Money.format(row.summary.balancePaise),
-                          style: TextStyle(fontWeight: FontWeight.w900, color: color),
-                        ),
-                        onTap: () async {
-                          await context.push('/customer-detail', extra: row.customer);
-                          _refreshAll(ref);
-                        },
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-              loading: () => const ShimmerCardList(count: 2),
-              error: (e, _) => Text('Error: $e'),
+            const SizedBox(height: 6),
+            const Text('No recent sales yet.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MainAction extends StatelessWidget {
+  const _MainAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Ink(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: iconColor, size: 26),
+            const SizedBox(height: 10),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: TextStyle(fontSize: 11, color: iconColor.withValues(alpha: 0.85))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallAction extends StatelessWidget {
+  const _SmallAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: scheme.primary, size: 20),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SoftStat extends StatelessWidget {
+  const _SoftStat({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(height: 8),
+          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          Text(label, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+        ],
       ),
     );
   }

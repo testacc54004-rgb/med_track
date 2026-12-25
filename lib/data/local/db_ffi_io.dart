@@ -25,8 +25,8 @@ Future<Database> openPlatformDatabase() async {
         }
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 5) {
-          for (final sql in DbSchema.upgradeV5Statements) {
+        if (oldVersion < 6) {
+          for (final sql in DbSchema.upgradeV6Statements) {
             try {
               await db.execute(sql);
             } catch (_) {}

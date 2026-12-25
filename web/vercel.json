@@ -2,7 +2,7 @@
   "version": 2,
   "buildCommand": "bash vercel-build.sh",
   "outputDirectory": "build/web",
-  "installCommand": "echo 'Flutter install handled by build script'",
+  "installCommand": "echo skip",
   "cleanUrls": true,
   "headers": [
     {

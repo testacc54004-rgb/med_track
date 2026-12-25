@@ -1,7 +1,7 @@
 class DbSchema {
   DbSchema._();
 
-  static const int version = 5;
+  static const int version = 6;
 
   static const List<String> createStatements = [
     '''
@@ -37,6 +37,7 @@ class DbSchema {
       name TEXT NOT NULL,
       unit TEXT NOT NULL DEFAULT 'pack',
       measure TEXT NOT NULL DEFAULT 'box',
+      measure_qty TEXT,
       price_paise INTEGER NOT NULL DEFAULT 0,
       stock_qty INTEGER NOT NULL DEFAULT 0,
       low_stock_threshold INTEGER NOT NULL DEFAULT 5,
@@ -55,6 +56,18 @@ class DbSchema {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       deleted_at INTEGER
+    )
+    ''',
+    '''
+    CREATE TABLE shops (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      image_base64 TEXT,
+      address TEXT,
+      phone TEXT,
+      gstin TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     )
     ''',
     '''
@@ -137,37 +150,18 @@ class DbSchema {
     'CREATE INDEX IF NOT EXISTS idx_sync_queue_created ON sync_queue(created_at)',
   ];
 
-  static const List<String> upgradeV5Statements = [
+  static const List<String> upgradeV6Statements = [
+    'ALTER TABLE products ADD COLUMN measure_qty TEXT',
     '''
-    CREATE TABLE IF NOT EXISTS companies (
+    CREATE TABLE IF NOT EXISTS shops (
       id TEXT PRIMARY KEY,
-      owner_id TEXT,
       name TEXT NOT NULL,
-      category TEXT NOT NULL DEFAULT 'General',
       image_base64 TEXT,
-      is_global INTEGER NOT NULL DEFAULT 0,
+      address TEXT,
+      phone TEXT,
+      gstin TEXT,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL,
-      deleted_at INTEGER
-    )
-    ''',
-    'ALTER TABLE products ADD COLUMN company_id TEXT',
-    'ALTER TABLE products ADD COLUMN company_name TEXT',
-    'ALTER TABLE products ADD COLUMN measure TEXT',
-    'ALTER TABLE products ADD COLUMN date_system TEXT',
-    'ALTER TABLE products ADD COLUMN mfg_date TEXT',
-    'ALTER TABLE products ADD COLUMN expiry_date TEXT',
-    'ALTER TABLE products ADD COLUMN remark TEXT',
-    'ALTER TABLE products ADD COLUMN rack TEXT',
-    'ALTER TABLE products ADD COLUMN col TEXT',
-    'ALTER TABLE products ADD COLUMN is_global INTEGER DEFAULT 0',
-    '''
-    CREATE TABLE IF NOT EXISTS sync_queue (
-      id TEXT PRIMARY KEY,
-      table_name TEXT NOT NULL,
-      row_id TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      created_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL
     )
     ''',
   ];

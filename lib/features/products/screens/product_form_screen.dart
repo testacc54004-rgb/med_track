@@ -16,7 +16,7 @@ import '../providers/product_provider.dart';
 class ProductFormScreen extends ConsumerStatefulWidget {
   const ProductFormScreen({super.key, this.existing, this.companyContext});
   final Product? existing;
-  final Map<String, String>? companyContext; // companyId, companyName
+  final Map<String, String>? companyContext;
 
   @override
   ConsumerState<ProductFormScreen> createState() => _State();
@@ -31,10 +31,10 @@ class _State extends ConsumerState<ProductFormScreen> {
   late TextEditingController _remarkCtrl;
   late TextEditingController _rackCtrl;
   late TextEditingController _colCtrl;
+  late TextEditingController _qtyMeasureCtrl;
 
-  late String _unit;
-  String _measure = 'box';
-  String _dateSystem = 'AD'; // AD or BS
+  String _measure = 'gm';
+  String _dateSystem = 'AD';
   String? _mfgText;
   String? _expText;
   String? _companyId;
@@ -44,19 +44,20 @@ class _State extends ConsumerState<ProductFormScreen> {
   bool _saving = false;
   String? _imageBase64;
   String? _visualHash;
-  String? _keywords;
 
   static const _measures = [
+    'gm',
+    'kg',
+    'ml',
+    'L',
+    'pack',
     'box',
     'bottle',
     'capsule',
     'tablet',
     'strip',
-    'pack',
-    'individual',
     'tube',
-    'ml',
-    'gram',
+    'piece',
   ];
 
   @override
@@ -75,15 +76,15 @@ class _State extends ConsumerState<ProductFormScreen> {
     _remarkCtrl = TextEditingController(text: p?.remark ?? '');
     _rackCtrl = TextEditingController(text: p?.rack ?? '');
     _colCtrl = TextEditingController(text: p?.col ?? '');
-    _unit = p?.unit ?? 'box';
-    _measure = p?.measure ?? 'box';
+    _qtyMeasureCtrl = TextEditingController(text: p?.measureQty ?? '');
+    _measure = p?.measure ?? 'gm';
+    if (!_measures.contains(_measure)) _measure = 'gm';
     _dateSystem = p?.dateSystem ?? 'AD';
     _mfgText = p?.mfgDate;
     _expText = p?.expiryDate;
     _trackStock = p?.trackStock ?? true;
     _imageBase64 = p?.imageBase64;
     _visualHash = p?.visualHash;
-    _keywords = p?.keywords;
   }
 
   @override
@@ -95,6 +96,7 @@ class _State extends ConsumerState<ProductFormScreen> {
     _remarkCtrl.dispose();
     _rackCtrl.dispose();
     _colCtrl.dispose();
+    _qtyMeasureCtrl.dispose();
     super.dispose();
   }
 
@@ -120,93 +122,6 @@ class _State extends ConsumerState<ProductFormScreen> {
     setState(() {});
   }
 
-  Future<void> _pickDate({required bool isMfg}) async {
-    if (_dateSystem == 'AD') {
-      final now = DateTime.now();
-      final picked = await showDatePicker(
-        context: context,
-        initialDate: now,
-        firstDate: DateTime(2020, 1, 1),
-        lastDate: DateTime(now.year + 20, 12, 31),
-      );
-      if (picked != null && mounted) {
-        final s = '${picked.day.toString().padLeft(2, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.year}';
-        setState(() {
-          if (isMfg) {
-            _mfgText = s;
-          } else {
-            _expText = s;
-          }
-        });
-      }
-    } else {
-      // BS (Bikram Sambat) Year / Month / Day picker
-      int year = 2081;
-      int month = 1;
-      int day = 1;
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setSt) => AlertDialog(
-            title: Text(isMfg ? 'Select Mfg Date (BS)' : 'Select Expiry Date (BS)'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  value: year,
-                  decoration: const InputDecoration(labelText: 'BS Year'),
-                  items: List.generate(31, (i) => 2075 + i)
-                      .map((y) => DropdownMenuItem(value: y, child: Text('$y BS')))
-                      .toList(),
-                  onChanged: (v) => setSt(() => year = v ?? 2081),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<int>(
-                  value: month,
-                  decoration: const InputDecoration(labelText: 'Month'),
-                  items: List.generate(12, (i) => i + 1)
-                      .map((m) => DropdownMenuItem(value: m, child: Text('Month $m')))
-                      .toList(),
-                  onChanged: (v) => setSt(() => month = v ?? 1),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<int>(
-                  value: day,
-                  decoration: const InputDecoration(labelText: 'Day'),
-                  items: List.generate(32, (i) => i + 1)
-                      .map((d) => DropdownMenuItem(value: d, child: Text('$d')))
-                      .toList(),
-                  onChanged: (v) => setSt(() => day = v ?? 1),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Set'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (saved == true && mounted) {
-        final s =
-            '${day.toString().padLeft(2, '0')}-${month.toString().padLeft(2, '0')}-$year BS';
-        setState(() {
-          if (isMfg) {
-            _mfgText = s;
-          } else {
-            _expText = s;
-          }
-        });
-      }
-    }
-  }
-
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -214,14 +129,16 @@ class _State extends ConsumerState<ProductFormScreen> {
       final pricePaise = Money.fromRupeesString(_priceCtrl.text);
       final stockQty = int.tryParse(_stockCtrl.text.trim()) ?? 0;
       final low = int.tryParse(_lowCtrl.text.trim()) ?? 5;
+      final mQty = _qtyMeasureCtrl.text.trim();
 
       if (widget.existing == null) {
         final p = await ProductDao.create(
           companyId: _companyId,
           companyName: _companyName,
           name: _nameCtrl.text,
-          unit: _unit,
+          unit: _measure,
           measure: _measure,
+          measureQty: mQty.isEmpty ? null : mQty,
           pricePaise: pricePaise,
           stockQty: stockQty,
           lowStockThreshold: low,
@@ -243,8 +160,9 @@ class _State extends ConsumerState<ProductFormScreen> {
           companyId: _companyId,
           companyName: _companyName,
           name: _nameCtrl.text,
-          unit: _unit,
+          unit: _measure,
           measure: _measure,
+          measureQty: mQty.isEmpty ? null : mQty,
           pricePaise: pricePaise,
           stockQty: stockQty,
           lowStockThreshold: low,
@@ -264,9 +182,6 @@ class _State extends ConsumerState<ProductFormScreen> {
 
       if (!mounted) return;
       ref.invalidate(productListProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${_nameCtrl.text.trim()}')),
-      );
       context.pop(true);
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -279,9 +194,7 @@ class _State extends ConsumerState<ProductFormScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isEdit ? 'Edit Medicine' : 'Add Medicine'),
-      ),
+      appBar: AppBar(title: Text(isEdit ? 'Edit Medicine' : 'Add Medicine')),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -292,98 +205,60 @@ class _State extends ConsumerState<ProductFormScreen> {
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.business, color: AppColors.primary),
+                    const Icon(Icons.business, size: 18, color: AppColors.primary),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Company: $_companyName',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
+                    Text(_companyName!, style: const TextStyle(fontWeight: FontWeight.w700)),
                   ],
                 ),
               ),
-
-            // Photo Upload Box
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                gradient: AppColors.primaryGradient,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _imageBase64 != null && _imageBase64!.isNotEmpty
-                        ? Image.memory(
-                            UriData.parse('data:image/jpeg;base64,$_imageBase64')
-                                .contentAsBytes(),
-                            fit: BoxFit.cover,
-                          )
-                        : const Icon(Icons.medication, color: Colors.white, size: 40),
+            Row(
+              children: [
+                Container(
+                  width: 84,
+                  height: 84,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Medicine Image',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                          ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _imageBase64 != null && _imageBase64!.isNotEmpty
+                      ? Image.memory(
+                          UriData.parse('data:image/jpeg;base64,$_imageBase64').contentAsBytes(),
+                          fit: BoxFit.cover,
+                        )
+                      : const Icon(Icons.medication, size: 38, color: AppColors.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _pickImage(true),
+                          icon: const Icon(Icons.camera_alt, size: 18),
+                          label: const Text('Camera'),
                         ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: AppColors.primaryDark,
-                                ),
-                                onPressed: () => _pickImage(true),
-                                icon: const Icon(Icons.camera_alt, size: 18),
-                                label: const Text('Take Pic'),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            IconButton(
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white.withValues(alpha: 0.2),
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: () => _pickImage(false),
-                              icon: const Icon(Icons.photo_library),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton(
+                        onPressed: () => _pickImage(false),
+                        child: const Icon(Icons.photo_library, size: 18),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
-
-            // Name
             TextFormField(
               controller: _nameCtrl,
               decoration: InputDecoration(
-                labelText: 'Medicine Name *',
+                labelText: 'Medicine Name',
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.mic),
                   onPressed: _voiceName,
@@ -392,19 +267,16 @@ class _State extends ConsumerState<ProductFormScreen> {
               validator: Validators.name,
             ),
             const SizedBox(height: 12),
-
-            // Price + Qty
             Row(
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: _priceCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Price (₹) *',
+                      labelText: 'Price (₹)',
                       prefixText: '₹ ',
                     ),
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     validator: Validators.price,
                   ),
                 ),
@@ -419,142 +291,72 @@ class _State extends ConsumerState<ProductFormScreen> {
               ],
             ),
             const SizedBox(height: 14),
-
-            // Measure Chips
-            const Text(
-              'Measure / Packaging Type',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
+            const Text('Measure', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             const SizedBox(height: 6),
             Wrap(
-              spacing: 8,
+              spacing: 6,
               runSpacing: 6,
               children: _measures.map((m) {
-                final selected = _measure == m;
                 return ChoiceChip(
                   label: Text(m),
-                  selected: selected,
-                  onSelected: (_) => setState(() {
-                    _measure = m;
-                    _unit = m;
-                  }),
+                  selected: _measure == m,
+                  onSelected: (_) => setState(() => _measure = m),
                 );
               }).toList(),
             ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _qtyMeasureCtrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Amount / Size (optional)',
+                hintText: 'e.g. 100 for 100 $_measure',
+                prefixIcon: const Icon(Icons.straighten, size: 18),
+              ),
+            ),
             const SizedBox(height: 14),
-
-            // AD / BS Date System
             Row(
               children: [
-                const Text(
-                  'Date System:',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+                const Text('Date System:', style: TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(width: 12),
                 ChoiceChip(
-                  label: const Text('AD (English)'),
+                  label: const Text('AD'),
                   selected: _dateSystem == 'AD',
                   onSelected: (_) => setState(() => _dateSystem = 'AD'),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 ChoiceChip(
-                  label: const Text('BS (Nepali)'),
+                  label: const Text('BS'),
                   selected: _dateSystem == 'BS',
                   onSelected: (_) => setState(() => _dateSystem = 'BS'),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-
-            // Mfg + Expiry Optional
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.event_available,
-                          color: AppColors.primary, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _mfgText == null ? 'Mfg Date (optional)' : 'Mfg: $_mfgText',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _pickDate(isMfg: true),
-                        child: const Text('Pick Mfg'),
-                      ),
-                    ],
-                  ),
-                  const Divider(),
-                  Row(
-                    children: [
-                      const Icon(Icons.event_busy,
-                          color: AppColors.warning, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _expText == null
-                              ? 'Expiry Date (optional)'
-                              : 'Expiry: $_expText',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _pickDate(isMfg: false),
-                        child: const Text('Pick Exp'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Optional Location: Rack & Column
             Row(
               children: [
                 Expanded(
                   child: TextFormField(
                     controller: _rackCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Rack (optional)',
-                      hintText: 'e.g. Rack A',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Rack (optional)'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextFormField(
                     controller: _colCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Column (optional)',
-                      hintText: 'e.g. Col 3',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Column (optional)'),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-
-            // Private Remark
             TextFormField(
               controller: _remarkCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Remark / Note (optional, private)',
-                hintText: 'Shown only when you open this medicine',
-              ),
+              decoration: const InputDecoration(labelText: 'Remark (private)'),
             ),
-            const SizedBox(height: 12),
-
+            const SizedBox(height: 10),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Track stock'),
@@ -564,22 +366,13 @@ class _State extends ConsumerState<ProductFormScreen> {
             if (_trackStock)
               TextFormField(
                 controller: _lowCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Low stock alert threshold',
-                ),
+                decoration: const InputDecoration(labelText: 'Low stock alert'),
                 keyboardType: TextInputType.number,
               ),
-            const SizedBox(height: 20),
-
+            const SizedBox(height: 18),
             FilledButton.icon(
               onPressed: _saving ? null : _save,
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check),
+              icon: const Icon(Icons.check),
               label: Text(_saving ? 'Saving...' : 'Save Medicine'),
             ),
           ],

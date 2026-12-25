@@ -44,18 +44,9 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: Text('Delete ${p.name}?'),
-        content: const Text(
-          'This medicine will be removed from your stock list.',
-        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
         ],
       ),
     );
@@ -68,20 +59,19 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
   Widget _thumb(Product p) {
     if (p.imageBase64 != null && p.imageBase64!.isNotEmpty) {
       try {
-        final bytes = base64Decode(p.imageBase64!);
         return ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Image.memory(
-            bytes,
-            width: 64,
-            height: 64,
+            base64Decode(p.imageBase64!),
+            width: 60,
+            height: 60,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => NameAvatar(name: p.name, size: 64),
+            errorBuilder: (_, _, _) => NameAvatar(name: p.name, size: 60),
           ),
         );
       } catch (_) {}
     }
-    return NameAvatar(name: p.name, size: 64);
+    return NameAvatar(name: p.name, size: 60);
   }
 
   @override
@@ -98,47 +88,13 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
           });
           await _load();
         },
-        icon: const Icon(Icons.add_a_photo),
+        icon: const Icon(Icons.add),
         label: const Text('Add Medicine'),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.medication_outlined,
-                          size: 64,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No medicines under ${widget.company.name}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        FilledButton.icon(
-                          onPressed: () async {
-                            await context.push('/product-form', extra: {
-                              'companyId': widget.company.id,
-                              'companyName': widget.company.name,
-                            });
-                            await _load();
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add First Medicine'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
+              ? const Center(child: Text('No medicines under this company yet.'))
               : GridView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -151,18 +107,14 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
                   itemBuilder: (context, i) {
                     final p = _items[i];
                     return InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () async {
-                        await context.push('/product-detail', extra: p);
-                      },
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => context.push('/product-detail', extra: p),
                       child: Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: scheme.surface,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
-                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,11 +124,7 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
                               children: [
                                 _thumb(p),
                                 IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: Colors.red,
-                                    size: 20,
-                                  ),
+                                  icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
                                   onPressed: () => _delete(p),
                                 ),
                               ],
@@ -187,30 +135,22 @@ class _State extends ConsumerState<CompanyMedicinesScreen> {
                                 p.name,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                ),
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                               ),
                             ),
                             Text(
-                              '${Money.format(p.pricePaise)} • ${p.measure}',
+                              '${Money.format(p.pricePaise)} • ${p.measureLabel}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.primary,
-                                fontSize: 12.5,
+                                fontSize: 12,
                               ),
                             ),
                             Text(
-                              p.stockQty > 0
-                                  ? 'Stock: ${p.stockQty}'
-                                  : 'Tap to set stock',
+                              'Stock: ${p.stockQty}',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: p.isLowStock
-                                    ? Colors.red
-                                    : scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
+                                color: p.isLowStock ? Colors.red : scheme.onSurfaceVariant,
                               ),
                             ),
                           ],

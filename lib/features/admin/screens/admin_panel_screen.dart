@@ -54,7 +54,10 @@ class _State extends ConsumerState<AdminPanelScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Add Officer / Member'),
+          title: const Text(
+            'Add Team Member',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -62,7 +65,7 @@ class _State extends ConsumerState<AdminPanelScreen> {
                 TextField(
                   controller: emailCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Email Address *',
+                    labelText: 'Email Address',
                     prefixIcon: Icon(Icons.email_outlined),
                   ),
                 ),
@@ -78,25 +81,25 @@ class _State extends ConsumerState<AdminPanelScreen> {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Can upload global catalog'),
+                  title: const Text('Upload catalog'),
                   value: upload,
                   onChanged: (v) => setSt(() => upload = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Can edit global catalog'),
+                  title: const Text('Edit catalog'),
                   value: edit,
                   onChanged: (v) => setSt(() => edit = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Can delete global catalog'),
+                  title: const Text('Delete catalog'),
                   value: del,
                   onChanged: (v) => setSt(() => del = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Can manage members'),
+                  title: const Text('Manage members'),
                   value: manage,
                   onChanged: (v) => setSt(() => manage = v),
                 ),
@@ -110,11 +113,9 @@ class _State extends ConsumerState<AdminPanelScreen> {
             ),
             FilledButton(
               onPressed: () {
-                if (emailCtrl.text.trim().isNotEmpty) {
-                  Navigator.pop(ctx, true);
-                }
+                if (emailCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
               },
-              child: const Text('Save Member'),
+              child: const Text('Save'),
             ),
           ],
         ),
@@ -130,6 +131,7 @@ class _State extends ConsumerState<AdminPanelScreen> {
         canDeleteGlobal: del,
         canManageMembers: manage,
       );
+      if (!mounted) return;
       await _load();
     }
   }
@@ -141,19 +143,19 @@ class _State extends ConsumerState<AdminPanelScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Admin Control Center'),
+        title: const Text('Admin Panel'),
         actions: [
           IconButton(
             icon: const Icon(Icons.sync),
-            tooltip: 'Sync Global Catalog Now',
+            tooltip: 'Sync Cloud Catalog',
             onPressed: () async {
               final n = await AdminService.syncGlobalCatalog();
+              if (!mounted) return;
               await _load();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Synced $n global items from cloud')),
-                );
-              }
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Synced $n global items')),
+              );
             },
           ),
         ],
@@ -165,216 +167,124 @@ class _State extends ConsumerState<AdminPanelScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // Hero Super Admin Header
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: AppColors.primaryGradient,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.verified_user,
-                                color: Colors.white,
-                                size: 26,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isSuper ? 'Super Admin' : 'Admin Officer',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  Text(
-                                    AdminService.superAdminEmail,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          'Manage global companies, medicines & team permissions. All data stays compressed to protect free cloud storage.',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.88),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Stats Row
                   Row(
                     children: [
                       Expanded(
-                        child: _StatBox(
-                          icon: Icons.business,
-                          label: 'Global Companies',
+                        child: _StatCard(
+                          icon: Icons.business_outlined,
+                          label: 'Companies',
                           value: '$_globalCompanies',
                           color: AppColors.primary,
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _StatBox(
-                          icon: Icons.medication,
-                          label: 'Global Medicines',
+                        child: _StatCard(
+                          icon: Icons.medication_outlined,
+                          label: 'Medicines',
                           value: '$_globalMedicines',
                           color: AppColors.info,
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _StatBox(
-                          icon: Icons.group,
-                          label: 'Team Members',
+                        child: _StatCard(
+                          icon: Icons.group_outlined,
+                          label: 'Members',
                           value: '${_members.length}',
                           color: AppColors.warning,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
-
-                  // Global Catalog Management Card
+                  const SizedBox(height: 16),
                   Container(
                     decoration: BoxDecoration(
                       color: scheme.surface,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.6),
+                        color: scheme.outlineVariant.withValues(alpha: 0.45),
                       ),
                     ),
                     child: Column(
                       children: [
                         ListTile(
-                          leading: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.public,
-                              color: AppColors.primary,
-                            ),
-                          ),
+                          leading: const Icon(Icons.public, color: AppColors.primary),
                           title: const Text(
-                            'Global Companies & Medicines',
-                            style: TextStyle(fontWeight: FontWeight.w900),
+                            'Global Companies',
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          subtitle: const Text(
-                            'Open dedicated screen → add/edit companies, upload logos, manage medicines',
-                          ),
+                          subtitle: const Text('Add, edit, logos & medicines'),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () async {
                             await context.push('/admin-global-companies');
+                            if (!mounted) return;
                             await _load();
                           },
                         ),
                         const Divider(height: 1),
                         ListTile(
-                          leading: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.info.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.cloud_download,
-                              color: AppColors.info,
-                            ),
+                          leading: const Icon(
+                            Icons.cloud_download_outlined,
+                            color: AppColors.info,
                           ),
                           title: const Text(
-                            'Pull Latest Global Catalog to This Device',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            'Sync Global Catalog',
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          subtitle: const Text(
-                            'Sync admin uploads so your Products tab is up to date',
-                          ),
+                          subtitle: const Text('Update catalog from cloud'),
                           trailing: const Icon(Icons.refresh),
                           onTap: () async {
                             final n = await AdminService.syncGlobalCatalog();
+                            if (!mounted) return;
                             await _load();
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Synced $n global items'),
-                                ),
-                              );
-                            }
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Synced $n items')),
+                            );
                           },
                         ),
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: 22),
-
-                  // Officers & Permissions Section
+                  const SizedBox(height: 20),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Officers & Permissions',
+                          'Team Access',
                           style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                            color: scheme.onSurface,
                           ),
                         ),
                       ),
                       if (isSuper)
-                        FilledButton.tonalIcon(
+                        TextButton.icon(
                           onPressed: _addMemberDialog,
                           icon: const Icon(Icons.person_add, size: 18),
-                          label: const Text('Add Officer'),
+                          label: const Text('Add'),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   if (_members.isEmpty)
                     Container(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(16),
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.4),
+                        ),
                       ),
-                      child: const Text(
-                        'No delegated officers yet. Only Super Admin can upload globally right now.',
-                        style: TextStyle(color: Colors.grey),
+                      child: Text(
+                        'No officers added. Only ${AdminService.superAdminEmail} has admin access.',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12.5,
+                        ),
                       ),
                     )
                   else
@@ -383,55 +293,37 @@ class _State extends ConsumerState<AdminPanelScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
                           color: scheme.surface,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: scheme.outlineVariant.withValues(alpha: 0.5),
+                            color: scheme.outlineVariant.withValues(alpha: 0.45),
                           ),
                         ),
                         child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor:
-                                AppColors.primary.withValues(alpha: 0.12),
-                            child: Text(
-                              m.email.isNotEmpty
-                                  ? m.email[0].toUpperCase()
-                                  : '?',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
                           title: Text(
                             m.email,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                _permChip('Upload', m.canUploadGlobal),
-                                _permChip('Edit', m.canEditGlobal),
-                                _permChip('Delete', m.canDeleteGlobal),
-                                _permChip('Members', m.canManageMembers),
-                              ],
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
                             ),
                           ),
-                          trailing:
-                              isSuper && m.email != AdminService.superAdminEmail
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.delete_outline,
-                                        color: Colors.red,
-                                      ),
-                                      onPressed: () async {
-                                        await AdminService.removeMember(m.email);
-                                        await _load();
-                                      },
-                                    )
-                                  : null,
+                          subtitle: Text(
+                            '${m.role} • Upload:${m.canUploadGlobal ? 'Yes' : 'No'} Edit:${m.canEditGlobal ? 'Yes' : 'No'}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          trailing: isSuper && m.email != AdminService.superAdminEmail
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.red,
+                                    size: 20,
+                                  ),
+                                  onPressed: () async {
+                                    await AdminService.removeMember(m.email);
+                                    if (!mounted) return;
+                                    await _load();
+                                  },
+                                )
+                              : null,
                         ),
                       ),
                     ),
@@ -440,29 +332,10 @@ class _State extends ConsumerState<AdminPanelScreen> {
             ),
     );
   }
-
-  Widget _permChip(String label, bool allowed) {
-    final color = allowed ? AppColors.success : Colors.grey;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        '$label: ${allowed ? 'Yes' : 'No'}',
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          color: color,
-        ),
-      ),
-    );
-  }
 }
 
-class _StatBox extends StatelessWidget {
-  const _StatBox({
+class _StatCard extends StatelessWidget {
+  const _StatCard({
     required this.icon,
     required this.label,
     required this.value,
@@ -482,9 +355,7 @@ class _StatBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.5),
-        ),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -493,18 +364,11 @@ class _StatBox extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-            ),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 11,
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
           ),
         ],
       ),

@@ -67,8 +67,8 @@ class AdminService {
           .select()
           .eq('email', email.toLowerCase())
           .limit(1);
-      if ((rows as List).isEmpty) return null;
-      return AdminMember.fromMap(rows.first as Map<String, dynamic>);
+      if (rows.isEmpty) return null;
+      return AdminMember.fromMap(rows.first);
     } catch (_) {
       return null;
     }
@@ -81,9 +81,7 @@ class AdminService {
           .from('admin_members')
           .select()
           .order('email');
-      return (rows as List)
-          .map((e) => AdminMember.fromMap(e as Map<String, dynamic>))
-          .toList();
+      return rows.map((e) => AdminMember.fromMap(e)).toList();
     } catch (_) {
       return [];
     }
@@ -117,7 +115,6 @@ class AdminService {
         .eq('email', email);
   }
 
-  /// Uploads a Company as global (visible to every user).
   static Future<Company> uploadGlobalCompany({
     required String name,
     required String category,
@@ -132,14 +129,15 @@ class AdminService {
       ownerId: ownerId,
     );
     if (SyncService.canSync) {
-      await Supabase.instance.client
-          .from('companies')
-          .upsert(c.toSupabaseMap(ownerId));
+      try {
+        await Supabase.instance.client
+            .from('companies')
+            .upsert(c.toSupabaseMap(ownerId));
+      } catch (_) {}
     }
     return c;
   }
 
-  /// Updates a Global Company (name, category/niche, logo).
   static Future<Company> updateGlobalCompany(
     Company existing, {
     required String name,
@@ -154,25 +152,21 @@ class AdminService {
       imageBase64: imageBase64,
     );
     if (SyncService.canSync) {
-      await Supabase.instance.client
-          .from('companies')
-          .upsert(updated.toSupabaseMap(ownerId));
+      try {
+        await Supabase.instance.client
+            .from('companies')
+            .upsert(updated.toSupabaseMap(ownerId));
+      } catch (_) {}
     }
     return updated;
   }
 
-  /// Deletes a Global Company from local + cloud so users lose it on sync.
   static Future<void> deleteGlobalCompany(String companyId) async {
     await CompanyDao.softDelete(companyId);
-
-    // Also soft-delete its global medicines locally
     final meds = await ProductDao.forCompany(companyId);
     for (final m in meds) {
-      if (m.isGlobal) {
-        await ProductDao.softDelete(m.id);
-      }
+      if (m.isGlobal) await ProductDao.softDelete(m.id);
     }
-
     if (SyncService.canSync) {
       final nowIso = DateTime.now().toIso8601String();
       try {
@@ -180,7 +174,6 @@ class AdminService {
           'deleted_at': nowIso,
           'updated_at': nowIso,
         }).eq('id', companyId);
-
         await Supabase.instance.client.from('products').update({
           'deleted_at': nowIso,
           'updated_at': nowIso,
@@ -189,13 +182,13 @@ class AdminService {
     }
   }
 
-  /// Uploads a Global Medicine.
   static Future<Product> uploadGlobalMedicine({
     required String companyId,
     required String companyName,
     required String name,
     required String unit,
     required String measure,
+    String? measureQty,
     required int pricePaise,
     required String dateSystem,
     String? mfgDate,
@@ -212,6 +205,7 @@ class AdminService {
       name: name,
       unit: unit,
       measure: measure,
+      measureQty: measureQty,
       pricePaise: pricePaise,
       stockQty: 0,
       lowStockThreshold: 5,
@@ -227,9 +221,11 @@ class AdminService {
       logInitialStock: false,
     );
     if (SyncService.canSync) {
-      await Supabase.instance.client
-          .from('products')
-          .upsert(p.toSupabaseMap(ownerId));
+      try {
+        await Supabase.instance.client
+            .from('products')
+            .upsert(p.toSupabaseMap(ownerId));
+      } catch (_) {}
     }
     return p;
   }
@@ -240,6 +236,7 @@ class AdminService {
     required String companyName,
     required String name,
     required String measure,
+    String? measureQty,
     required int pricePaise,
     String? imageBase64,
     String? remark,
@@ -252,6 +249,7 @@ class AdminService {
       name: name,
       unit: measure,
       measure: measure,
+      measureQty: measureQty,
       pricePaise: pricePaise,
       stockQty: existing.stockQty,
       lowStockThreshold: existing.lowStockThreshold,
@@ -261,9 +259,11 @@ class AdminService {
       keywords: '$companyName $name',
     );
     if (SyncService.canSync) {
-      await Supabase.instance.client
-          .from('products')
-          .upsert(updated.toSupabaseMap(ownerId));
+      try {
+        await Supabase.instance.client
+            .from('products')
+            .upsert(updated.toSupabaseMap(ownerId));
+      } catch (_) {}
     }
     return updated;
   }
@@ -281,14 +281,10 @@ class AdminService {
     }
   }
 
-  /// Pulls global companies & global medicines from Supabase into local SQLite.
   static Future<int> syncGlobalCatalog() async {
     if (!SyncService.canSync) return 0;
     final client = Supabase.instance.client;
     int count = 0;
-
-    final cloudCompanyIds = <String>{};
-    final cloudProductIds = <String>{};
 
     try {
       final compRows = await client
@@ -297,12 +293,9 @@ class AdminService {
           .eq('is_global', true)
           .filter('deleted_at', 'is', null);
 
-      for (final raw in (compRows as List)) {
-        final m = raw as Map<String, dynamic>;
-        final id = m['id'] as String;
-        cloudCompanyIds.add(id);
+      for (final m in compRows) {
         final c = Company(
-          id: id,
+          id: m['id'] as String,
           ownerId: m['owner_id'] as String?,
           name: (m['name'] ?? '') as String,
           category: (m['category'] ?? 'General') as String,
@@ -316,14 +309,6 @@ class AdminService {
         await CompanyDao.upsert(c);
         count++;
       }
-
-      // Remove local global companies that were deleted on cloud
-      final localGlobal = await CompanyDao.getGlobalOnly();
-      for (final lc in localGlobal) {
-        if (!cloudCompanyIds.contains(lc.id)) {
-          await CompanyDao.softDelete(lc.id);
-        }
-      }
     } catch (_) {}
 
     try {
@@ -333,17 +318,15 @@ class AdminService {
           .eq('is_global', true)
           .filter('deleted_at', 'is', null);
 
-      for (final raw in (prodRows as List)) {
-        final m = raw as Map<String, dynamic>;
-        final id = m['id'] as String;
-        cloudProductIds.add(id);
+      for (final m in prodRows) {
         final p = Product(
-          id: id,
+          id: m['id'] as String,
           companyId: m['company_id'] as String?,
           companyName: m['company_name'] as String?,
           name: (m['name'] ?? '') as String,
           unit: (m['unit'] ?? 'pack') as String,
           measure: (m['measure'] ?? 'box') as String,
+          measureQty: m['measure_qty'] as String?,
           pricePaise: (m['price_paise'] as num?)?.toInt() ?? 0,
           stockQty: 0,
           lowStockThreshold: 5,

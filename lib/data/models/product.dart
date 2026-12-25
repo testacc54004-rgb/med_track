@@ -5,13 +5,14 @@ class Product {
   final String name;
   final String unit;
   final String measure;
+  final String? measureQty;
   final int pricePaise;
   final int stockQty;
   final int lowStockThreshold;
   final bool trackStock;
   final String? barcode;
   final String? imageBase64;
-  final String dateSystem; // 'AD' | 'BS'
+  final String dateSystem;
   final String? mfgDate;
   final String? expiryDate;
   final String? remark;
@@ -31,6 +32,7 @@ class Product {
     required this.name,
     required this.unit,
     this.measure = 'box',
+    this.measureQty,
     required this.pricePaise,
     required this.stockQty,
     required this.lowStockThreshold,
@@ -53,6 +55,12 @@ class Product {
 
   bool get isLowStock => trackStock && stockQty <= lowStockThreshold;
 
+  String get measureLabel {
+    final q = measureQty?.trim();
+    if (q != null && q.isNotEmpty) return '$q $measure';
+    return measure;
+  }
+
   factory Product.fromMap(Map<String, dynamic> m) => Product(
         id: m['id'] as String,
         companyId: m['company_id'] as String?,
@@ -60,6 +68,7 @@ class Product {
         name: m['name'] as String,
         unit: m['unit'] as String,
         measure: (m['measure'] ?? 'box') as String,
+        measureQty: m['measure_qty'] as String?,
         pricePaise: m['price_paise'] as int,
         stockQty: m['stock_qty'] as int,
         lowStockThreshold: m['low_stock_threshold'] as int,
@@ -89,6 +98,7 @@ class Product {
         'name': name,
         'unit': unit,
         'measure': measure,
+        'measure_qty': measureQty,
         'price_paise': pricePaise,
         'stock_qty': stockQty,
         'low_stock_threshold': lowStockThreshold,
@@ -117,6 +127,7 @@ class Product {
         'name': name,
         'unit': unit,
         'measure': measure,
+        'measure_qty': measureQty,
         'price_paise': pricePaise,
         'stock_qty': stockQty,
         'low_stock_threshold': lowStockThreshold,
