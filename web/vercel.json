@@ -1,25 +1,40 @@
 {
   "version": 2,
+  "buildCommand": "bash vercel-build.sh",
+  "outputDirectory": "build/web",
+  "installCommand": "echo 'Flutter install handled by build script'",
   "cleanUrls": true,
   "headers": [
     {
       "source": "/sqlite3.wasm",
       "headers": [
         { "key": "Content-Type", "value": "application/wasm" },
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
     },
     {
       "source": "/sqflite_sw.js",
       "headers": [
         { "key": "Content-Type", "value": "application/javascript" },
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
+    },
+    {
+      "source": "/flutter_bootstrap.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
+    },
+    {
+      "source": "/main.dart.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!sqlite3\\.wasm|sqflite_sw\\.js|assets/|canvaskit/|icons/|favicon\\.png|manifest\\.json).*)",
+      "source": "/((?!sqlite3\\.wasm|sqflite_sw\\.js|assets/|canvaskit/|icons/|favicon\\.png|manifest\\.json|flutter_bootstrap\\.js|main\\.dart\\.js).*)",
       "destination": "/index.html"
     }
   ]
