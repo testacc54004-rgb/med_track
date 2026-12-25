@@ -1,0 +1,10 @@
+{
+  "name": "medtrack",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build:web": "flutter clean && flutter pub get && dart run sqflite_common_ffi_web:setup && flutter build web --release --no-wasm-dry-run --pwa-strategy=none",
+    "prepare:web": "node scripts/prepare_web.js",
+    "deploy": "npm run build:web && npm run prepare:web && cd build/web && vercel link --yes --project medtrack --scope testacc54004-2387 && vercel --prod --yes --force"
+  }
+}
